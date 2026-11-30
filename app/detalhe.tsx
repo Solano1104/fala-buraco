@@ -31,7 +31,6 @@ function DetalheReporte({ id }: { id: string }) {
   const [reporte, setReporte] = useState<Ocorrencia | null | undefined>();
   const [erro, setErro] = useState(false);
   const [tentativa, setTentativa] = useState(0);
-  const [mostrarMapa, setMostrarMapa] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -68,6 +67,13 @@ function DetalheReporte({ id }: { id: string }) {
     <SafeAreaView style={styles.tela} edges={["left", "right", "bottom"]}>
       <ScrollView style={styles.areaDetalhes} contentContainerStyle={styles.cabecalho}>
         <Text style={styles.titulo}>{reporte.titulo}</Text>
+        <MapaView
+          coordenadas={null}
+          centroAlternativo={reporte}
+          ponto={reporte}
+          rotuloPonto={reporte.endereco}
+          style={styles.mapa}
+        />
         <View style={styles.status}>
           <View style={[styles.ponto, { backgroundColor: status.cor }]} />
           <Text>{status.rotulo}</Text>
@@ -78,12 +84,6 @@ function DetalheReporte({ id }: { id: string }) {
         {reporte.criadoEm && <Text style={styles.descricao}>Registrado em {dataRegistro.format(reporte.criadoEm)}</Text>}
         {reporte.descricao && <Text style={styles.texto}>{reporte.descricao}</Text>}
         <Text style={styles.descricao}>{reporte.endereco || "Endereço indisponível para este reporte."}</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: mostrarMapa }} onPress={() => setMostrarMapa((visivel) => !visivel)}>
-          <Text style={styles.link}>{mostrarMapa ? "Ocultar mapa" : "Ver local no mapa"}</Text>
-        </Pressable>
-        {mostrarMapa && (
-          <MapaView coordenadas={null} centroAlternativo={reporte} ponto={reporte} rotuloPonto={reporte.endereco} style={styles.mapa} />
-        )}
       </ScrollView>
       {!isReady ? (
         <ActivityIndicator color={cores.verde} />
