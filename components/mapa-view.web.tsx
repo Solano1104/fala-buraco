@@ -1,19 +1,130 @@
-import { cores } from "@/styles";
-import { StyleProp, Text, View, ViewStyle } from "react-native";
+import { STATUS } from "@/constants/status";
+import type { MapaProps } from "@/types/mapa";
+import type * as Leaflet from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
 
-/** O react-native-maps não funciona na web; mostra um aviso no lugar. */
-export function MapaView({
-  style,
-}: {
-  coordenadas?: unknown;
-  ocorrencias?: unknown;
-  style?: StyleProp<ViewStyle>;
-}) {
+const BRASIL: Leaflet.LatLngTuple = [-14.235, -51.925];
+const ZOOM_LOCAL = 16;
+
+export function MapaView({ coordenadas, centroAlternativo, ponto, rotuloPonto, aoMarcar, aoAbrirOcorrencia, ocorrencias, style }: MapaProps) {
+  const elemento = useRef<HTMLDivElement>(null);
+  const [mapaWeb, setMapaWeb] = useState<{
+    mapa: Leaflet.Map;
+    leaflet: typeof Leaflet;
+  } | null>(null);
+  const [erro, setErro] = useState(false);
+
+  useEffect(() => {
+    const container = elemento.current;
+    if (!container) return;
+
+    let ativo = true;
+    let mapa: Leaflet.Map | undefined;
+    let observador: ResizeObserver | undefined;
+
+    // Leaflet usa APIs do navegador e só deve ser carregado após a montagem.
+    void import("leaflet").then((leaflet) => {
+      if (!ativo) return;
+
+      mapa = leaflet.map(container, { zoomControl: false }).setView(BRASIL, 4);
+      leaflet.control.zoom({ position: "topright" }).addTo(mapa);
+      mapa.attributionControl.setPosition("bottomleft");
+      mapa.attributionControl.setPrefix(false);
+      leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(mapa);
+      const instancia = mapa;
+      observador = new ResizeObserver(() => instancia.invalidateSize({ pan: false }));
+      observador.observe(container);
+      setMapaWeb({ mapa, leaflet });
+    }).catch(() => {
+      if (ativo) setErro(true);
+    });
+
+    return () => {
+      ativo = false;
+      observador?.disconnect();
+      mapa?.remove();
+    };
+  }, []);
+
+  const centro = coordenadas ?? centroAlternativo;
+  useEffect(() => {
+    if (mapaWeb && centro) mapaWeb.mapa.setView([centro.latitude, centro.longitude], ZOOM_LOCAL);
+  }, [mapaWeb, centro]);
+
+  useEffect(() => {
+    if (!mapaWeb || !coordenadas) return;
+    const { mapa, leaflet } = mapaWeb;
+    const posicao: Leaflet.LatLngTuple = [coordenadas.latitude, coordenadas.longitude];
+    const marcador = leaflet.circleMarker(posicao, {
+      radius: 9,
+      color: "#fff",
+      weight: 3,
+      fillColor: "#1769e0",
+      fillOpacity: 1,
+    }).addTo(mapa).bindTooltip("Sua localização");
+
+    return () => { marcador.remove(); };
+  }, [mapaWeb, coordenadas]);
+
+  useEffect(() => {
+    if (!mapaWeb || !aoMarcar) return;
+    const marcar = ({ latlng }: Leaflet.LeafletMouseEvent) => {
+      const { lat, lng } = latlng.wrap();
+      aoMarcar({ latitude: lat, longitude: lng });
+    };
+    mapaWeb.mapa.on("click", marcar);
+    return () => { mapaWeb.mapa.off("click", marcar); };
+  }, [mapaWeb, aoMarcar]);
+
+  useEffect(() => {
+    if (!mapaWeb || !ponto) return;
+    const { mapa, leaflet } = mapaWeb;
+    const texto = document.createElement("span");
+    texto.textContent = rotuloPonto || "Local do reporte";
+    texto.style.cssText = "display:block;max-width:190px;white-space:normal;overflow-wrap:anywhere";
+    const marcador = leaflet.circleMarker([ponto.latitude, ponto.longitude], {
+      radius: 8, color: "#fff", weight: 3, fillColor: "#108245", fillOpacity: 1,
+      bubblingMouseEvents: false,
+    }).addTo(mapa).bindTooltip(texto, { permanent: true, direction: "top" });
+    return () => { marcador.remove(); };
+  }, [mapaWeb, ponto, rotuloPonto]);
+
+  useEffect(() => {
+    if (!mapaWeb || !ocorrencias) return;
+
+    const { mapa, leaflet } = mapaWeb;
+    const marcadores = leaflet.layerGroup().addTo(mapa);
+    for (const ocorrencia of ocorrencias) {
+      const status = STATUS[ocorrencia.status];
+      const texto = document.createElement("span");
+      texto.textContent = [ocorrencia.titulo, status.rotulo, ocorrencia.endereco].filter(Boolean).join(" · ");
+      const marcador = leaflet.circleMarker([ocorrencia.latitude, ocorrencia.longitude], {
+        radius: 7,
+        color: "#fff",
+        weight: 2,
+        fillColor: status.cor,
+        fillOpacity: 1,
+      }).bindTooltip(texto).addTo(marcadores);
+      if (aoAbrirOcorrencia) marcador.on("click", () => aoAbrirOcorrencia(ocorrencia.id));
+    }
+
+    return () => { marcadores.remove(); };
+  }, [mapaWeb, ocorrencias, aoAbrirOcorrencia]);
+
   return (
-    <View style={[style, { alignItems: "center", justifyContent: "center" }]}>
-      <Text style={{ color: cores.cinzaEscuro }}>
-        O mapa está disponível no app (Android/iOS).
-      </Text>
+    <View style={style}>
+      <div
+        ref={elemento}
+        role="region"
+        aria-label={aoMarcar ? "Mapa para marcar o local do reporte" : "Mapa de ocorrências"}
+        style={{ position: "absolute", inset: 0, isolation: "isolate" }}
+      />
+      {erro && <Text accessibilityRole="alert">Não foi possível carregar o mapa.</Text>}
     </View>
   );
 }

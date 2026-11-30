@@ -2,9 +2,9 @@ import { traduzErroFirebase } from "@/constants/erros-firebase";
 import { auth } from "@/firebase-config";
 import { useAuth, useSair } from "@/hooks/use-auth";
 import { cores } from "@/styles";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { sendEmailVerification } from "firebase/auth";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -13,32 +13,44 @@ import { SafeAreaView } from "react-native-safe-area-context";
  * que chegou no e-mail. Enquanto `emailVerified` for false, ele fica aqui.
  */
 export default function VerificarEmail() {
-  const { user } = useAuth();
+  const { user, isReady } = useAuth();
+  const { emailPendente, perfilPendente } = useLocalSearchParams<{
+    emailPendente?: string;
+    perfilPendente?: string;
+  }>();
   const handleSair = useSair();
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const acaoEmAndamento = useRef(false);
 
-  async function handleJaConfirmei() {
-    if (!auth.currentUser) return;
-
-    // O Firebase não avisa o app sozinho quando o link é clicado.
-    // `reload()` busca os dados atualizados do usuário no servidor.
-    await auth.currentUser.reload();
-
-    if (auth.currentUser.emailVerified) {
-      router.replace("/mapa");
-    } else {
-      setMensagem("Ainda não confirmado. Abra o link que enviamos no seu e-mail.");
-    }
-  }
-
-  async function handleReenviar() {
-    if (!auth.currentUser) return;
+  async function verificar(reenviar: boolean) {
+    const conta = auth.currentUser;
+    if (!conta || acaoEmAndamento.current) return;
+    acaoEmAndamento.current = true;
+    setOcupado(true);
+    setMensagem(null);
     try {
-      auth.languageCode = "pt-BR";
-      await sendEmailVerification(auth.currentUser);
-      setMensagem("E-mail reenviado! Confira também a caixa de spam.");
+      if (reenviar) {
+        auth.languageCode = "pt-BR";
+        await sendEmailVerification(conta);
+        setMensagem("E-mail enviado. Confira também a caixa de spam.");
+        return;
+      }
+
+      await conta.reload();
+      if (!conta.emailVerified) {
+        setMensagem("O e-mail ainda está pendente. Abra o link de confirmação.");
+        return;
+      }
+
+      // As regras do Firestore usam a confirmação presente no token.
+      await conta.getIdToken(true);
+      router.replace("/mapa");
     } catch (e) {
       setMensagem(traduzErroFirebase(e));
+    } finally {
+      acaoEmAndamento.current = false;
+      setOcupado(false);
     }
   }
 
@@ -46,28 +58,36 @@ export default function VerificarEmail() {
     <SafeAreaView style={styles.container}>
       <Text style={styles.titulo}>Confirme seu e-mail</Text>
       <Text style={styles.texto}>
-        Enviamos um link de confirmação para{"\n"}
+        Use o link de confirmação do e-mail{"\n"}
         <Text style={styles.email}>{user?.email}</Text>
       </Text>
       <Text style={styles.texto}>
         Abra o e-mail, clique no link e depois volte aqui.
       </Text>
 
-      {mensagem && <Text style={styles.mensagem}>{mensagem}</Text>}
+      {(mensagem || emailPendente) && (
+        <Text accessibilityRole="alert" style={styles.mensagem}>
+          {mensagem ?? "A conta foi criada. Toque em Reenviar e-mail para receber o link."}
+        </Text>
+      )}
+      {perfilPendente && (
+        <Text style={styles.mensagem}>Você pode salvar seu nome no perfil após confirmar o e-mail.</Text>
+      )}
 
       <TouchableOpacity
         activeOpacity={0.8}
         style={styles.botao}
-        onPress={handleJaConfirmei}
+        disabled={ocupado || !user}
+        onPress={() => void verificar(false)}
       >
-        <Text style={styles.textoBotao}>Já confirmei</Text>
+        <Text style={styles.textoBotao}>{ocupado ? "Aguarde…" : "Já confirmei"}</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity activeOpacity={0.8} onPress={handleReenviar}>
+      <TouchableOpacity activeOpacity={0.8} disabled={ocupado || !user} onPress={() => void verificar(true)}>
         <Text style={styles.link}>Reenviar e-mail</Text>
       </TouchableOpacity>
-      <TouchableOpacity activeOpacity={0.8} onPress={handleSair}>
-        <Text style={styles.link}>Usar outra conta</Text>
+      <TouchableOpacity activeOpacity={0.8} disabled={ocupado || !isReady} onPress={user ? handleSair : () => router.replace("/")}>
+        <Text style={styles.link}>{user ? "Usar outra conta" : "Voltar para o login"}</Text>
       </TouchableOpacity>
     </SafeAreaView>
   );

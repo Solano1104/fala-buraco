@@ -85,7 +85,8 @@ export function CidadeProvider({ children }: { children: ReactNode }) {
   }, [buscarLocalizacao]);
 
   useEffect(() => {
-    void buscarLocalizacao();
+    const inicio = setTimeout(() => { void buscarLocalizacao(); }, 0);
+    return () => clearTimeout(inicio);
   }, [buscarLocalizacao]);
 
   return (

@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { Link, router } from "expo-router";
+import { Link, router, useIsFocused } from "expo-router";
 
 
 
@@ -23,9 +23,8 @@ export default function HomeScreen() {
   // `user` vem do Firebase (via AuthProvider) e só deixa de ser null depois
   // que o login com Google terminar de verdade — não é mais um estado fake local.
   const { user } = useAuth();
-  // `request` fica null até o client id carregar; `promptAsync` abre a tela/popup
-  // de login do Google; `error` guarda qualquer falha do processo.
-  const { request, promptAsync, error } = useGoogleAuth();
+  const emFoco = useIsFocused();
+  const { disponivel, promptAsync, error } = useGoogleAuth();
 
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -34,7 +33,7 @@ export default function HomeScreen() {
   // Assim que o usuário loga com sucesso no Firebase, o AuthProvider atualiza
   // `user` (via onAuthStateChanged) e daí sim navegamos pra tela de mapa.
   useEffect(() => {
-    if (user) {
+    if (user && emFoco) {
       // `replace` troca a tela atual em vez de empilhar uma nova (`push`).
       // Assim, ao apertar "voltar" no mapa, o usuário não cai de novo no login.
       // Quem entrou com e-mail e senha mas ainda não clicou no link de
@@ -42,7 +41,7 @@ export default function HomeScreen() {
       // chegam com `emailVerified = true`.)
       router.replace(user.emailVerified ? "/mapa" : "/verificar-email");
     }
-  }, [user]);
+  }, [user, emFoco]);
 
   /**
    * Login com e-mail e senha. Se der certo, o AuthProvider atualiza `user`
@@ -57,18 +56,13 @@ export default function HomeScreen() {
     }
   }
 
-  useEffect(() => {
-    if (error) {
-      console.error("Erro ao fazer login com Google:", error);
-    }
-  }, [error]);
-
   /**
    * Abre o fluxo de login do Google. O resultado (sucesso/erro) é tratado
    * dentro do hook useGoogleAuth — aqui só disparamos o processo.
    */
   function handleGoogleLogin() {
-    promptAsync();
+    setErroLogin(null);
+    void promptAsync().catch((falha) => setErroLogin(traduzErroFirebase(falha)));
   }
 
   return (
@@ -99,7 +93,7 @@ export default function HomeScreen() {
         onChangeText={setSenha}
         secureTextEntry
       />
-      {erroLogin && <Text style={styles.erro}>{erroLogin}</Text>}
+      {erroLogin && <Text accessibilityRole="alert" style={styles.erro}>{erroLogin}</Text>}
 
       {/* Leva o e-mail já digitado para a tela de recuperação. */}
       <Link
@@ -131,14 +125,13 @@ export default function HomeScreen() {
         activeOpacity={0.8}
         // Visual do botão oficial do Google: fundo branco, borda cinza, texto escuro.
         style={[styles.botao, styles.botaoGoogle]}
-        // Sem `request` carregado ainda não tem como abrir o login (client id
-        // não pronto), então o botão fica desabilitado até esse momento.
-        disabled={!request}
-        onPress={() => handleGoogleLogin()}
+        disabled={!disponivel}
+        onPress={handleGoogleLogin}
       >
         <GoogleLogo size={20} />
         <Text style={styles.textoBotaoGoogle}>Entrar com o Google</Text>
       </TouchableOpacity>
+      {error && <Text accessibilityRole="alert" style={styles.erro}>{error}</Text>}
       <Text style={styles.rodape}>
         Ao continuar, você concorda com os Termos e a Política de Privacidade
         (LGPD).

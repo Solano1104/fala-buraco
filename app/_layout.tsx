@@ -21,6 +21,8 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="lista-de-reportes" options={{ title: "Reportes" }} />
+          <Stack.Screen name="detalhe" options={{ title: "Detalhes do reporte" }} />
+          <Stack.Screen name="painel" options={{ title: "Análises dos reportes" }} />
           <Stack.Screen name="cadastro" options={{ title: "Cadastro" }} />
           <Stack.Screen
             name="esqueci-senha"

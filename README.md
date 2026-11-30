@@ -11,23 +11,24 @@ O projeto é desenvolvido com o envolvimento da turma de **Análise e Desenvolvi
 - Login com conta Google (via Firebase Authentication)
 - Navegação sem login, para consultar o mapa e a tela inicial
 - Mapa com os problemas reportados
-- Criação de reportes de problemas na cidade
-- Perfil do usuário
+- Criação de reportes com ponto no mapa e endereço editável
+- Perfil com foto, nome editável e informações da conta
+- Conversa em tempo real no detalhe de cada reporte
+- Painel com a contagem de reportes por status
 - Acompanhamento do status dos reportes (em desenvolvimento)
 
 ## Tecnologias
 
-- [Expo](https://expo.dev) SDK 57 + [Expo Router](https://docs.expo.dev/router/introduction/) (rotas baseadas em arquivos)
+- [Expo](https://expo.dev) SDK 58 + [Expo Router](https://docs.expo.dev/router/introduction/) (rotas baseadas em arquivos)
 - React Native + TypeScript
 - [Firebase](https://firebase.google.com/) (Authentication)
 - `expo-auth-session` para o login com Google
 
 ## Pré-requisitos
 
-- [Node.js](https://nodejs.org/) LTS (20 ou superior)
+- [Node.js](https://nodejs.org/) 22.13+ na série 22 ou 24.3+ na série 24
 - npm
 - Um projeto no [Firebase](https://console.firebase.google.com/) com o login do **Google** ativado em *Authentication*
-- Um **OAuth Client ID (Web)** criado no [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
 - Para rodar no celular: o app [Expo Go](https://expo.dev/go) ou um emulador Android/iOS
 
 ## Configuração
@@ -60,7 +61,7 @@ O projeto é desenvolvido com o envolvimento da turma de **Análise e Desenvolvi
 
    > O `.env` está no `.gitignore`. Nunca faça commit das suas credenciais.
 
-4. No Google Cloud Console, cadastre a *redirect URI* usada pelo app em **Authorized redirect URIs** e **Authorized JavaScript origins**. A URI exata aparece no terminal ao abrir a tela de login (log `Google OAuth redirectUri:`).
+4. No Firebase Authentication, habilite **E-mail/senha** e **Google**. Para login e recuperação de senha na web, adicione o domínio do app à lista de domínios autorizados, incluindo `localhost` para desenvolvimento. O login com Google na web abre uma janela pelo Firebase.
 
 ## Como rodar
 
@@ -72,6 +73,25 @@ npm run web        # abre no navegador
 ```
 
 Com o servidor rodando, escaneie o QR Code com o **Expo Go** para abrir no celular.
+
+## Teste local do Firebase
+
+Em um terminal, inicialize os emuladores de Authentication e Firestore com um projeto de demonstração.
+
+```bash
+npx firebase-tools emulators:start --only auth,firestore --project demo-fala-cidade
+```
+
+Em outro terminal PowerShell, inicie a versão web conectada aos emuladores.
+
+```powershell
+$env:EXPO_PUBLIC_USE_FIREBASE_EMULATORS = "true"
+npm run web
+```
+
+O link de confirmação do cadastro de teste aparece no terminal dos emuladores. As conversas usam `ocorrencias/{reporteId}/mensagens` e ficam disponíveis às contas com e-mail confirmado. Para liberar o chat no Firebase hospedado, mescle as regras dessa subcoleção em [firestore.rules](firestore.rules) com as regras do projeto e publique as alterações pelo Firebase.
+
+O formulário consulta o endereço quando o usuário marca um ponto. Em instalações com mais tráfego, configure `EXPO_PUBLIC_GEOCODIFICADOR_REVERSO` com um endpoint compatível com Nominatim JSON v2 e limite as consultas no servidor. Confira também se as regras do Firestore hospedado aceitam o campo opcional `endereco`.
 
 ## Scripts úteis
 

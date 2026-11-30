@@ -26,6 +26,8 @@ export function useOcorrencias() {
       .finally(() => { if (ativo) setCarregando(false); });
 
     return () => { ativo = false; };
+    // Uma mudança de versão reinicia a consulta enquanto a tela está em foco.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [versao]));
 
   return { ocorrencias, carregando, erro, atualizar };

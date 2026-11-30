@@ -1,177 +1,96 @@
-import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { STATUS } from "@/constants/status";
+import { contarOcorrenciasPorStatus } from "@/services/ocorrencias";
+import { cores } from "@/styles";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type ChipRoute = "/login" | "/mapa-logado" | "/criacao_reporte" | "/perfil" | "/painel" | "/detalhe";
+type Contagens = Awaited<ReturnType<typeof contarOcorrenciasPorStatus>>;
 
-const chips: { label: string; route: ChipRoute }[] = [
-  { label: "Login", route: "/login" },
-  { label: "Mapa", route: "/mapa-logado" },
-  { label: "Criar reporte", route: "/criacao_reporte" },
-  { label: "Detalhe da ocorrência", route: "/detalhe" },
-  { label: "Perfil", route: "/perfil" },
-  { label: "Painel da prefeitura", route: "/painel" },
-];
+export default function Painel() {
+  const [contagens, setContagens] = useState<Contagens | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState(false);
+  const [consulta, setConsulta] = useState(0);
 
-export default function Detalhe() {
+  useEffect(() => {
+    let ativo = true;
+    contarOcorrenciasPorStatus().then((resultado) => {
+      if (ativo) setContagens(resultado);
+    }).catch(() => {
+      if (ativo) setErro(true);
+    }).finally(() => {
+      if (ativo) setCarregando(false);
+    });
+    return () => { ativo = false; };
+  }, [consulta]);
+
+  const total = contagens?.reduce((soma, item) => soma + item.quantidade, 0) ?? 0;
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Cuiabá, MT</Text>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>MA</Text>
+    <SafeAreaView style={styles.tela} edges={["left", "right", "bottom"]}>
+      <ScrollView contentContainerStyle={styles.conteudo}>
+        <View style={styles.cabecalho}>
+          <View style={styles.resumo}>
+            <Text style={styles.titulo}>Panorama dos reportes</Text>
+            <Text style={styles.texto}>Contagem do Firestore por situação.</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            disabled={carregando}
+            onPress={() => {
+              setErro(false);
+              setCarregando(true);
+              setConsulta((atual) => atual + 1);
+            }}
+          >
+            <Text style={styles.acao}>{carregando ? "Atualizando…" : "Atualizar"}</Text>
+          </Pressable>
         </View>
-      </View>
-
-      <View style={styles.statusBanner}>
-        <Text style={styles.statusText}>Você está logado</Text>
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.searchBox}>
-          <Text style={styles.searchText}>Buscar endereço, bairro...</Text>
-        </View>
-
-        <View style={styles.chipsRow}>
-          {chips.map((chip, index) => (
-            <Pressable
-              key={`${chip.label}-${index}`}
-              onPress={() => router.push(chip.route)}
-              style={({ pressed }) => [
-                styles.chip,
-                index === 0 && styles.chipActive,
-                pressed && styles.chipPressed,
-              ]}
-            >
-              <Text style={[styles.chipText, index === 0 && styles.chipTextActive]}>
-                {chip.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.detailWrap}>
-          <Text style={styles.detailText}>Painel da prefeitura</Text>
-        </View>
-      </View>
+        {erro && <Text accessibilityRole="alert" style={styles.erro}>Não foi possível atualizar as contagens.</Text>}
+        {carregando && !contagens && <ActivityIndicator color={cores.verde} />}
+        {contagens && (
+          <View style={styles.painel}>
+            <Text style={styles.total}>{total.toLocaleString("pt-BR")}</Text>
+            <Text style={styles.texto}>Reportes nos status abaixo</Text>
+            <View style={styles.situacoes}>
+              {contagens.map(({ status, quantidade }) => (
+                <View style={styles.situacao} key={status}>
+                  <View style={styles.linha}>
+                    <Text style={styles.rotulo}>{STATUS[status].rotulo}</Text>
+                    <Text style={styles.rotulo}>{quantidade.toLocaleString("pt-BR")}</Text>
+                  </View>
+                  <View style={styles.trilha}>
+                    <View style={{
+                      width: `${total > 0 ? 100 * quantidade / total : 0}%`,
+                      height: "100%",
+                      backgroundColor: STATUS[status].cor,
+                    }} />
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#f5f7fa",
-    paddingHorizontal: 0,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#dfe4ea",
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderTopWidth: 1,
-    borderColor: "#dfe4ea",
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#111827",
-  },
-  avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#e5e7eb",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#111827",
-  },
-  statusBanner: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#dfe4ea",
-    paddingVertical: 12,
-    alignItems: "center",
-    backgroundColor: "#ffffff",
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: "#dfe4ea",
-  },
-  statusText: {
-    color: "#1f2937",
-    fontWeight: "700",
-    fontSize: 16,
-  },
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    backgroundColor: "#f5f7fa",
-    flex: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: "#dfe4ea",
-  },
-  detailWrap: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  detailText: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: "#111827",
-  },
-  searchBox: {
-    backgroundColor: "#ffffff",
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: "#dfe4ea",
-    marginBottom: 14,
-  },
-  searchText: {
-    fontSize: 14,
-    color: "#6b7280",
-  },
-  chipsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  chip: {
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#dfe4ea",
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    transform: [{ scale: 1 }],
-  },
-  chipPressed: {
-    transform: [{ scale: 0.97 }],
-    opacity: 0.92,
-  },
-  chipActive: {
-    backgroundColor: "#ebf8f1",
-    borderColor: "#1a9d5a",
-  },
-  chipText: {
-    fontSize: 12,
-    color: "#374151",
-    fontWeight: "600",
-  },
-  chipTextActive: {
-    color: "#1a9d5a",
-  },
+  tela: { flex: 1, backgroundColor: cores.bgBrancoGelo },
+  conteudo: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, gap: 20 },
+  cabecalho: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  resumo: { gap: 4 },
+  titulo: { color: cores.preto, fontSize: 25, fontWeight: "800" },
+  texto: { color: cores.cinzaEscuro, fontSize: 15 },
+  acao: { color: cores.verdeEscuro, fontWeight: "700", paddingVertical: 8 },
+  painel: { backgroundColor: cores.branco, borderRadius: 18, padding: 24, gap: 6 },
+  total: { color: cores.verdeEscuro, fontSize: 44, fontWeight: "800" },
+  situacoes: { marginTop: 16, gap: 14 },
+  situacao: { gap: 6 },
+  linha: { flexDirection: "row", justifyContent: "space-between" },
+  rotulo: { color: cores.preto, fontWeight: "700" },
+  trilha: { height: 8, backgroundColor: cores.bgBrancoGelo, borderRadius: 8, overflow: "hidden" },
+  erro: { color: "#a32626" },
 });

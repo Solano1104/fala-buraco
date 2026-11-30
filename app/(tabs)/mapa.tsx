@@ -6,16 +6,16 @@ import { useCidade } from "@/hooks/use-cidade";
 import { useOcorrencias } from "@/hooks/use-ocorrencias";
 import { cores } from "@/styles";
 import { Feather } from "@react-native-vector-icons/feather";
-import { useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Mapa() {
   const router = useRouter();
   const { user } = useAuth(); // usuário logado (Firebase)
   const { cidade, uf, coordenadas, status, atualizar } = useCidade();
-  const { ocorrencias } = useOcorrencias();
+  const { ocorrencias, erro, atualizar: atualizarOcorrencias } = useOcorrencias();
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
 
@@ -43,6 +43,7 @@ export default function Mapa() {
       : "Sua cidade";
 
   const semLocalizacao = status === "negado" || status === "erro";
+  const abrirAjustes = status === "negado" && Platform.OS !== "web";
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -58,6 +59,12 @@ export default function Mapa() {
       </View>
 
       <BuscaFiltros busca={busca} aoMudarBusca={setBusca} filtro={filtro} aoMudarFiltro={setFiltro} />
+      {erro ? (
+        <Pressable accessibilityRole="button" onPress={atualizarOcorrencias}>
+          <Text style={styles.avisoTexto}>{erro} Toque para tentar novamente.</Text>
+        </Pressable>
+      ) : null}
+      <Link href="/lista-de-reportes" style={[styles.avisoLink, styles.linkLista]}>Ver lista de reportes</Link>
 
       <View style={styles.mapaBox}>
         {status === "carregando" ? (
@@ -68,12 +75,13 @@ export default function Mapa() {
             key={coordenadas ? "com-gps" : "sem-gps"}
             coordenadas={coordenadas}
             ocorrencias={visiveis}
+            aoAbrirOcorrencia={(id) => router.push({ pathname: "/detalhe", params: { id } })}
             style={styles.mapa}
           />
         )}
 
         {ocorrencias.length > 0 && visiveis.length === 0 && (
-          <View style={styles.vazio}>
+          <View style={[styles.vazio, Platform.OS === "web" && styles.vazioWeb]}>
             <Text style={styles.avisoTexto}>Nenhuma ocorrência encontrada.</Text>
           </View>
         )}
@@ -91,7 +99,7 @@ export default function Mapa() {
 
         {/* Botão "+" (novo reporte). Sobe um pouco quando o aviso de localização está na tela */}
         <Pressable
-          onPress={() => router.push("/novo-reporte")}
+          onPress={() => router.push(user ? (user.emailVerified ? "/novo-reporte" : "/verificar-email") : "/")}
           accessibilityLabel="Novo reporte"
           style={({ pressed }) => [
             styles.botaoNovo,
@@ -103,15 +111,15 @@ export default function Mapa() {
         </Pressable>
 
         {semLocalizacao && (
-          <View style={styles.aviso}>
+          <View style={[styles.aviso, Platform.OS === "web" && styles.avisoWeb]}>
             <Text style={styles.avisoTexto}>
               {status === "negado"
                 ? "Permita a localização para ver os buracos perto de você."
                 : "Não foi possível obter sua localização."}
             </Text>
-            <Pressable onPress={status === "negado" ? Linking.openSettings : atualizar}>
+            <Pressable onPress={abrirAjustes ? Linking.openSettings : atualizar}>
               <Text style={styles.avisoLink}>
-                {status === "negado" ? "Abrir ajustes" : "Tentar de novo"}
+                {abrirAjustes ? "Abrir ajustes" : "Tentar de novo"}
               </Text>
             </Pressable>
           </View>
@@ -179,6 +187,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
+  avisoWeb: { bottom: 24 },
   vazio: {
     position: "absolute",
     top: 12,
@@ -187,6 +196,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: cores.branco,
   },
+  vazioWeb: { top: 84 },
   legenda: {
     position: "absolute",
     top: 12,
@@ -201,4 +211,5 @@ const styles = StyleSheet.create({
   legendaTexto: { fontSize: 12, color: cores.preto },
   avisoTexto: { color: cores.preto },
   avisoLink: { color: cores.verde, fontWeight: "700" },
+  linkLista: { alignSelf: "flex-start", marginHorizontal: 16, paddingVertical: 8 },
 });

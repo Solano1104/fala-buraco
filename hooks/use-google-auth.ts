@@ -8,13 +8,14 @@ import { useEffect, useState } from "react";
 WebBrowser.maybeCompleteAuthSession();
 
 export function useGoogleAuth() {
+  const clientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
   // `request` só fica pronto depois que o clientId é carregado; `response` é o
   // resultado do login (sucesso, erro ou cancelado) depois que o usuário interage.
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     // Mesmo client ID pra web/Android/iOS por enquanto (webClientId funciona nos 3
     // no Expo Go/web; se um dia gerar build nativa, aí sim precisa de
     // iosClientId/androidClientId próprios cadastrados no Google Cloud).
-    clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    clientId: clientId ?? "google-login-indisponivel",
   });
 
   // Erro do próprio login com o Google (ex: usuário cancelou, client id errado).
@@ -46,5 +47,5 @@ export function useGoogleAuth() {
     ? response.error?.message ?? "Erro ao logar com o Google"
     : erroCredencial?.resposta === response ? erroCredencial?.mensagem ?? null : null;
 
-  return { request, promptAsync, error };
+  return { disponivel: Boolean(clientId && request), promptAsync, error };
 }

@@ -1,91 +1,67 @@
+import { STATUS } from "@/constants/status";
 import { useAuth } from "@/hooks/use-auth";
+import { useListaEmTempoReal } from "@/hooks/use-lista-em-tempo-real";
+import { acompanharMeusReportes } from "@/services/ocorrencias";
 import { cores } from "@/styles";
-import { Image } from 'expo-image';
+import { abas } from "@/styles/abas-reportes";
+import type { Ocorrencia } from "@/types/ocorrencia";
 import { Link } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback } from "react";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-
-// Por enquanto esta tela é uma cópia da tela Mapa (veja os comentários em mapa.tsx).
-// Na próxima etapa ela vai listar as notificações do usuário.
 export default function Notificacoes() {
-
-  const { user, isLogin: estaLogado } = useAuth();
-
-
-
+  const { isReady, user } = useAuth();
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.status}>
-        {estaLogado && user ? (
-          <>
-            <Text style={[styles.statusTexto, { color: cores.verde }]}>
-              Você está logado
-            </Text>
-            <Text style={styles.titulo}>User: {user.displayName ?? "Nome indisponível"}</Text>
-            <Text style={styles.titulo}>Email: {user.email ?? "E-mail indisponível"}</Text>
-            
-            <Image
-              style={styles.image}
-              source={user.photoURL ?? undefined}
-             // placeholder={{ blurhash }}
-              contentFit="cover"
-              transition={1000}
-            />
-
-            <Text style={styles.titulo}>Aqui vai o mapa</Text>
-            <Link href="/perfil" asChild>
-              <Pressable>
-                <Text style={styles.link}>Perfil do usuário</Text>
-              </Pressable>
-            </Link>
-          </>
-        ) : (
-          <Text style={[styles.statusTexto, { color: cores.alerta }]}>
-            Você não está logado
-          </Text>
-        )}
-      </View>
+    <SafeAreaView style={abas.tela} edges={["top"]}>
+      {user ? <Atualizacoes key={user.uid} usuarioId={user.uid} /> : (
+        <ScrollView contentContainerStyle={abas.conteudo}>
+          <Text accessibilityRole="header" style={abas.titulo}>Notificações</Text>
+          {isReady ? (
+            <>
+              <Text style={abas.texto}>Entre para acompanhar o andamento dos seus reportes.</Text>
+              <Link href="/" style={abas.link}>Entrar</Link>
+            </>
+          ) : <ActivityIndicator color={cores.verde} />}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: cores.bgBrancoGelo,
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  status: {
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  statusTexto: {
-    fontSize: 20,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  link: {
-    color: cores.verde,
-    fontSize: 16,
-    fontWeight: "700",
-    textAlign: "center",
-    marginTop: 12,
-  },
-  titulo: {
-    color: cores.preto,
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  image: {
-   // flex: 1,
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    marginTop: 20,
-    marginBottom: 20,
-    backgroundColor: '#0553',
-  },
-});
+function Atualizacoes({ usuarioId }: { usuarioId: string }) {
+  const inscrever = useCallback((receber: (itens: Ocorrencia[]) => void, falhar: () => void) =>
+    acompanharMeusReportes(usuarioId, receber, falhar), [usuarioId]);
+  const { lista, erro, atualizar } = useListaEmTempoReal(inscrever);
+
+  return (
+    <FlatList
+      contentContainerStyle={abas.conteudo}
+      data={lista ?? []}
+      keyExtractor={(item) => item.id}
+      ListHeaderComponent={
+        <>
+          <Text accessibilityRole="header" style={abas.titulo}>Notificações</Text>
+          <Text style={abas.texto}>Acompanhe o status dos seus reportes em tempo real.</Text>
+          {erro && (
+            <Pressable accessibilityRole="button" onPress={atualizar}>
+              <Text accessibilityRole="alert" style={abas.erro}>Falha ao carregar as notificações. Toque para tentar novamente.</Text>
+            </Pressable>
+          )}
+        </>
+      }
+      ListEmptyComponent={erro ? undefined : (lista
+        ? <Text style={abas.texto}>Você ainda não tem reportes para acompanhar.</Text>
+        : <ActivityIndicator color={cores.verde} />)}
+      renderItem={({ item }) => (
+        <Link href={{ pathname: "/detalhe", params: { id: item.id } }} asChild>
+          <Pressable accessibilityRole="link" style={abas.cartao}>
+            <Text style={abas.nome}>{item.titulo}</Text>
+            <Text style={abas.texto}>{item.status === "aberto" ? "Reporte recebido" : STATUS[item.status].rotulo}</Text>
+            <Text style={abas.link}>Ver detalhes da ocorrência</Text>
+          </Pressable>
+        </Link>
+      )}
+    />
+  );
+}

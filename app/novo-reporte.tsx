@@ -1,9 +1,12 @@
+import { MapaView } from "@/components/mapa-view";
+import type { Coordenadas } from "@/context/cidade-context";
 import { useAuth } from "@/hooks/use-auth";
 import { useCidade } from "@/hooks/use-cidade";
-import { criarReporte, type TipoReporte } from "@/services/reportes";
+import { buscarEndereco, LIMITE_ENDERECO } from "@/services/enderecos";
+import { criarReporte, LIMITE_DESCRICAO_REPORTE, LIMITE_TITULO_REPORTE, type TipoReporte } from "@/services/reportes";
 import { cores } from "@/styles";
-import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { Redirect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -14,17 +17,44 @@ const tipos: { valor: TipoReporte; rotulo: string }[] = [
   { valor: "outro", rotulo: "Outro" },
 ];
 
+const SINOP: Coordenadas = { latitude: -11.8604, longitude: -55.5091 };
+
 export default function NovoReporte() {
   const roteador = useRouter();
-  const { user: usuario } = useAuth();
+  const { user: usuario, isReady } = useAuth();
   const { coordenadas, status, atualizar } = useCidade();
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
   const [tipo, setTipo] = useState<TipoReporte>("buraco");
+  const [ponto, setPonto] = useState<Coordenadas | null>(null);
+  const [enderecoManual, setEnderecoManual] = useState<string | null>(null);
+  const [consulta, setConsulta] = useState<{ ponto: Coordenadas; endereco: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [erro, setErro] = useState("");
   const envioEmAndamento = useRef(false);
+  const marcar = useCallback((local: Coordenadas) => {
+    if (envioEmAndamento.current) return;
+    setPonto(local);
+    setEnderecoManual(null);
+    setErro("");
+  }, []);
+
+  useEffect(() => {
+    if (!ponto) return;
+    let ativa = true;
+    const espera = setTimeout(() => {
+      buscarEndereco(ponto).then((endereco) => {
+        if (ativa) setConsulta({ ponto, endereco });
+      }).catch(() => {
+        if (ativa) setConsulta({ ponto, endereco: "" });
+      });
+    }, 1150);
+    return () => { ativa = false; clearTimeout(espera); };
+  }, [ponto]);
+
+  const endereco = enderecoManual ?? (consulta?.ponto === ponto ? consulta?.endereco ?? "" : "");
+  const buscandoEndereco = Boolean(ponto && consulta?.ponto !== ponto && enderecoManual === null);
 
   function voltar() {
     if (roteador.canGoBack()) {
@@ -44,10 +74,12 @@ export default function NovoReporte() {
       setErro("Entre com sua conta para enviar um reporte.");
       return;
     }
-    if (!coordenadas || status === "negado" || status === "erro") {
-      setErro(status === "carregando"
-        ? "Aguarde enquanto o app busca sua localização."
-        : "Localização indisponível. Permita o acesso à localização e tente novamente.");
+    if (!usuario.emailVerified) {
+      roteador.replace("/verificar-email");
+      return;
+    }
+    if (!ponto) {
+      setErro("Marque no mapa o local da ocorrência.");
       return;
     }
 
@@ -56,8 +88,7 @@ export default function NovoReporte() {
     setEnviando(true);
     setErro("");
     try {
-      // O UID vem da sessão e as coordenadas vêm da localização do aparelho.
-      await criarReporte({ idNotificante: usuario.uid, titulo, descricao, tipo, ...coordenadas });
+      await criarReporte({ idNotificante: usuario.uid, titulo, descricao, tipo, endereco, ...ponto });
       setEnviado(true);
     } catch (falha) {
       console.warn("Falha ao gravar o reporte", falha);
@@ -66,6 +97,14 @@ export default function NovoReporte() {
       setEnviando(false);
       envioEmAndamento.current = false;
     }
+  }
+
+  if (!isReady) {
+    return <ActivityIndicator color={cores.verde} />;
+  }
+
+  if (!usuario?.emailVerified) {
+    return <Redirect href={usuario ? "/verificar-email" : "/"} />;
   }
 
   return (
@@ -88,6 +127,7 @@ export default function NovoReporte() {
               placeholder="Ex.: Buraco na Rua das Palmeiras"
               value={titulo}
               onChangeText={setTitulo}
+              maxLength={LIMITE_TITULO_REPORTE}
               editable={!enviando}
             />
             <Text style={estilos.rotulo}>Descrição (opcional)</Text>
@@ -97,6 +137,7 @@ export default function NovoReporte() {
               placeholder="Descreva o problema"
               value={descricao}
               onChangeText={setDescricao}
+              maxLength={LIMITE_DESCRICAO_REPORTE}
               multiline
               editable={!enviando}
             />
@@ -115,27 +156,53 @@ export default function NovoReporte() {
                 </Pressable>
               ))}
             </View>
+            <Text style={estilos.rotulo}>Local da ocorrência</Text>
+            <Text style={estilos.ajuda}>Toque no mapa onde o problema aconteceu.</Text>
+            <MapaView
+              coordenadas={coordenadas}
+              centroAlternativo={SINOP}
+              ponto={ponto}
+              rotuloPonto={endereco.trim() || "Local do reporte"}
+              aoMarcar={marcar}
+              style={estilos.mapa}
+            />
+            {coordenadas ? (
+              <Pressable accessibilityRole="button" disabled={enviando} onPress={() => marcar(coordenadas)}>
+                <Text style={estilos.link}>Marcar minha localização</Text>
+              </Pressable>
+            ) : status !== "carregando" && (
+              <Pressable accessibilityRole="button" disabled={enviando} onPress={() => void atualizar()}>
+                <Text style={estilos.link}>Tentar localizar minha região</Text>
+              </Pressable>
+            )}
+            {ponto && (
+              <>
+                <Text style={estilos.rotulo}>Endereço da ocorrência</Text>
+                <TextInput
+                  accessibilityLabel="Endereço da ocorrência"
+                  style={estilos.campo}
+                  placeholder={buscandoEndereco ? "Buscando endereço…" : "Digite a rua, número ou referência"}
+                  value={endereco}
+                  onChangeText={setEnderecoManual}
+                  maxLength={LIMITE_ENDERECO}
+                  editable={!enviando}
+                />
+                {!buscandoEndereco && !endereco && (
+                  <Text style={estilos.ajuda}>Você pode informar o endereço manualmente. O ponto marcado já identifica o local.</Text>
+                )}
+              </>
+            )}
             {!!erro && <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text>}
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: enviando, busy: enviando }}
-              style={[estilos.botao, enviando && estilos.desativado]}
+              accessibilityState={{ disabled: enviando || buscandoEndereco, busy: enviando }}
+              style={[estilos.botao, (enviando || buscandoEndereco) && estilos.desativado]}
               onPress={enviar}
-              disabled={enviando}
+              disabled={enviando || buscandoEndereco}
             >
               {enviando && <ActivityIndicator color={cores.branco} />}
               <Text style={estilos.textoBotao}>{enviando ? "Enviando…" : "Enviar reporte"}</Text>
             </Pressable>
-            {!coordenadas && (status === "negado" || status === "erro") && (
-              <>
-                <Text accessibilityRole="alert">
-                  Localização indisponível. Permita a localização no aparelho ou navegador e tente novamente.
-                </Text>
-                <Pressable accessibilityRole="button" onPress={() => { setErro(""); void atualizar(); }}>
-                  <Text style={estilos.cancelar}>Tentar localização novamente</Text>
-                </Pressable>
-              </>
-            )}
             <Pressable accessibilityRole="button" onPress={voltar} disabled={enviando}>
               <Text style={estilos.cancelar}>Cancelar</Text>
             </Pressable>
@@ -151,6 +218,9 @@ const estilos = StyleSheet.create({
   conteudo: { padding: 20, gap: 12 },
   titulo: { fontSize: 22, fontWeight: "700", color: cores.preto },
   rotulo: { fontSize: 15, fontWeight: "600", color: cores.preto },
+  ajuda: { color: cores.cinzaEscuro },
+  link: { color: cores.verdeEscuro, fontWeight: "700", paddingVertical: 6 },
+  mapa: { height: 300, borderRadius: 14, overflow: "hidden", backgroundColor: "#e8eee8" },
   campo: { backgroundColor: cores.branco, borderRadius: 12, padding: 14, fontSize: 15, color: cores.preto },
   descricao: { minHeight: 100, textAlignVertical: "top" },
   tipos: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

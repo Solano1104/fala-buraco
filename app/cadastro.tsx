@@ -7,7 +7,7 @@ import {
   sendEmailVerification,
   updateProfile,
 } from "firebase/auth";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -35,8 +35,10 @@ export default function Cadastro() {
   const [confirmarSenha, setConfirmarSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
+  const cadastroEmAndamento = useRef(false);
 
   async function handleCadastrar() {
+    if (cadastroEmAndamento.current) return;
     setErro(null);
 
     // Validações simples antes de chamar o Firebase.
@@ -48,7 +50,12 @@ export default function Cadastro() {
       setErro("As senhas não são iguais.");
       return;
     }
+    if (senha.length < 6) {
+      setErro("A senha precisa ter pelo menos 6 caracteres.");
+      return;
+    }
 
+    cadastroEmAndamento.current = true;
     setCarregando(true);
     try {
       const { user } = await createUserWithEmailAndPassword(
@@ -56,17 +63,23 @@ export default function Cadastro() {
         email.trim(),
         senha,
       );
-      await updateProfile(user, { displayName: nome.trim() });
-
-      // Faz o e-mail de confirmação chegar em português.
       auth.languageCode = "pt-BR";
-      await sendEmailVerification(user);
+      const [perfil, confirmacao] = await Promise.allSettled([
+        updateProfile(user, { displayName: nome.trim() }),
+        sendEmailVerification(user),
+      ]);
 
-      // `replace` para que "voltar" não traga de novo o formulário de cadastro.
-      router.replace("/verificar-email");
+      router.replace({
+        pathname: "/verificar-email",
+        params: {
+          ...(perfil.status === "rejected" ? { perfilPendente: "1" } : {}),
+          ...(confirmacao.status === "rejected" ? { emailPendente: "1" } : {}),
+        },
+      });
     } catch (e) {
       setErro(traduzErroFirebase(e));
     } finally {
+      cadastroEmAndamento.current = false;
       setCarregando(false);
     }
   }
@@ -81,6 +94,7 @@ export default function Cadastro() {
         placeholderTextColor={cores.cinzaClaro}
         value={nome}
         onChangeText={setNome}
+        maxLength={100}
       />
       <TextInput
         style={styles.input}

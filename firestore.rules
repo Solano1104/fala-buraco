@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function emailConfirmado() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function textoValido(texto, maximo) {
+      return texto is string && texto.size() > 0 && texto.size() <= maximo
+        && texto.matches('[\\s\\S]*\\S[\\s\\S]*');
+    }
+
+    function nomeDoAutor() {
+      let nome = request.auth.token.get('name', '');
+      return nome is string && nome.size() > 0 && nome.size() <= 100 ? nome : 'Cidadão';
+    }
+
+    match /ocorrencias/{reporteId} {
+      allow get, list: if true;
+      allow create: if emailConfirmado()
+        && request.resource.data.keys().hasOnly([
+          'idNotificante', 'titulo', 'descricao', 'endereco', 'tipo', 'latitude', 'longitude', 'status', 'criadoEm'
+        ])
+        && request.resource.data.idNotificante == request.auth.uid
+        && textoValido(request.resource.data.titulo, 120)
+        && (request.resource.data.descricao == null || textoValido(request.resource.data.descricao, 1500))
+        && (!('endereco' in request.resource.data) || textoValido(request.resource.data.endereco, 300))
+        && request.resource.data.tipo in ['buraco', 'calçada', 'iluminação', 'outro']
+        && request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180
+        && request.resource.data.status == 'aberto'
+        && request.resource.data.criadoEm == request.time;
+
+      match /mensagens/{mensagemId} {
+        function reporteExiste() {
+          return exists(/databases/$(database)/documents/ocorrencias/$(reporteId));
+        }
+
+        allow get, list: if emailConfirmado() && reporteExiste();
+        allow create: if emailConfirmado() && reporteExiste()
+          && request.resource.data.keys().hasOnly(['autorId', 'autorNome', 'texto', 'criadoEm'])
+          && request.resource.data.autorId == request.auth.uid
+          && request.resource.data.autorNome == nomeDoAutor()
+          && textoValido(request.resource.data.texto, 500)
+          && request.resource.data.criadoEm == request.time;
+      }
+    }
+  }
+}

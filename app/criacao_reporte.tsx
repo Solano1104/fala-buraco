@@ -1,12 +1,5 @@
-import { Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Redirect } from "expo-router";
 
-export default function criar_reporte() {
-  return (
-    <SafeAreaView>
-      <View>
-        <Text>To crindo um reporte de problema</Text>
-      </View>
-    </SafeAreaView>
-  );
+export default function CriacaoReporte() {
+  return <Redirect href="/novo-reporte" />;
 }

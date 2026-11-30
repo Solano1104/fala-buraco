@@ -1,91 +1,48 @@
 import { useAuth } from "@/hooks/use-auth";
+import { useListaEmTempoReal } from "@/hooks/use-lista-em-tempo-real";
+import { acompanharRanking, LIMITE_RANKING } from "@/services/ocorrencias";
 import { cores } from "@/styles";
-import { Image } from 'expo-image';
-import { Link } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { abas } from "@/styles/abas-reportes";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+function codigoParticipante(id: string) {
+  let hash = 0;
+  for (const letra of id) hash = (Math.imul(31, hash) + letra.charCodeAt(0)) | 0;
+  return (hash >>> 0).toString(36).toUpperCase();
+}
 
-// Por enquanto esta tela é uma cópia da tela Mapa (veja os comentários em mapa.tsx).
-// Na próxima etapa ela vai mostrar o ranking de quem mais reporta problemas.
 export default function Ranking() {
-
-  const { user, isLogin: estaLogado } = useAuth();
-
-
+  const { user } = useAuth();
+  const { lista, erro, atualizar } = useListaEmTempoReal(acompanharRanking);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.status}>
-        {estaLogado && user ? (
-          <>
-            <Text style={[styles.statusTexto, { color: cores.verde }]}>
-              Você está logado
-            </Text>
-            <Text style={styles.titulo}>User: {user.displayName ?? "Nome indisponível"}</Text>
-            <Text style={styles.titulo}>Email: {user.email ?? "E-mail indisponível"}</Text>
-            
-            <Image
-              style={styles.image}
-              source={user.photoURL ?? undefined}
-             // placeholder={{ blurhash }}
-              contentFit="cover"
-              transition={1000}
-            />
-
-            <Text style={styles.titulo}>Aqui vai o mapa</Text>
-            <Link href="/perfil" asChild>
-              <Pressable>
-                <Text style={styles.link}>Perfil do usuário</Text>
-              </Pressable>
-            </Link>
-          </>
-        ) : (
-          <Text style={[styles.statusTexto, { color: cores.alerta }]}>
-            Você não está logado
-          </Text>
+    <SafeAreaView style={abas.tela} edges={["top"]}>
+      <ScrollView contentContainerStyle={abas.conteudo}>
+        <Text accessibilityRole="header" style={abas.titulo}>Ranking</Text>
+        <Text style={abas.texto}>Participação nos últimos {LIMITE_RANKING} reportes.</Text>
+        {erro && (
+          <Pressable accessibilityRole="button" onPress={atualizar}>
+            <Text accessibilityRole="alert" style={abas.erro}>Falha ao carregar o ranking. Toque para tentar novamente.</Text>
+          </Pressable>
         )}
-      </View>
+        {!lista && !erro && <ActivityIndicator color={cores.verde} />}
+        {lista?.length === 0 && <Text style={abas.texto}>O ranking aparece assim que houver reportes com participantes.</Text>}
+        {lista?.map(({ id, total }, indice) => (
+          <View key={id} style={[abas.cartao, styles.linha, id === user?.uid && styles.proprio]}>
+            <Text style={styles.posicao}>{indice + 1}º</Text>
+            <Text style={[abas.nome, styles.nome]}>{id === user?.uid ? "Você" : `Participante ${codigoParticipante(id)}`}</Text>
+            <Text style={abas.texto}>{total} {total === 1 ? "reporte" : "reportes"}</Text>
+          </View>
+        ))}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: cores.bgBrancoGelo,
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  status: {
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  statusTexto: {
-    fontSize: 20,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  link: {
-    color: cores.verde,
-    fontSize: 16,
-    fontWeight: "700",
-    textAlign: "center",
-    marginTop: 12,
-  },
-  titulo: {
-    color: cores.preto,
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  image: {
-   // flex: 1,
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    marginTop: 20,
-    marginBottom: 20,
-    backgroundColor: '#0553',
-  },
+  linha: { flexDirection: "row", alignItems: "center", gap: 12 },
+  proprio: { backgroundColor: "#e2f2e8" },
+  posicao: { fontWeight: "800", fontSize: 19, color: cores.verdeEscuro },
+  nome: { flex: 1 },
 });

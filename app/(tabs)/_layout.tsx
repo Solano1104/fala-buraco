@@ -4,6 +4,10 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Feather } from '@react-native-vector-icons/feather';
 import { Tabs } from 'expo-router';
 
+export const unstable_settings = {
+  anchor: 'mapa',
+};
+
 /**
  * Layout das abas (barra inferior do app).
  *
@@ -19,6 +23,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
+      backBehavior="initialRoute"
       // `screenOptions` vale para TODAS as abas de uma vez
       screenOptions={{
         tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint, // cor da aba selecionada (claro/escuro)
@@ -55,6 +60,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <Feather name="user" size={24} color={color} />,
         }}
       />
+      <Tabs.Screen name="explore" options={{ href: null }} />
     </Tabs>
   );
 }
