@@ -3,7 +3,7 @@ import type { MapaProps } from "@/types/mapa";
 import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const BRASIL: Leaflet.LatLngTuple = [-14.235, -51.925];
 const ZOOM_LOCAL = 16;
@@ -12,9 +12,11 @@ export function MapaView({ coordenadas, centroAlternativo, ponto, rotuloPonto, a
   const elemento = useRef<HTMLDivElement>(null);
   const [mapaWeb, setMapaWeb] = useState<{
     mapa: Leaflet.Map;
+    camada: Leaflet.TileLayer;
     leaflet: typeof Leaflet;
   } | null>(null);
   const [erro, setErro] = useState(false);
+  const [falhaImagens, setFalhaImagens] = useState(false);
 
   useEffect(() => {
     const container = elemento.current;
@@ -28,18 +30,30 @@ export function MapaView({ coordenadas, centroAlternativo, ponto, rotuloPonto, a
     void import("leaflet").then((leaflet) => {
       if (!ativo) return;
 
-      mapa = leaflet.map(container, { zoomControl: false }).setView(BRASIL, 4);
+      mapa = leaflet.map(container, { zoomControl: false });
       leaflet.control.zoom({ position: "topright" }).addTo(mapa);
       mapa.attributionControl.setPosition("bottomleft");
       mapa.attributionControl.setPrefix(false);
-      leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      let carregouImagem = false;
+      const camada = leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(mapa);
+      })
+        .on("loading", () => { carregouImagem = false; })
+        .on("tileload", () => {
+          carregouImagem = true;
+          if (ativo) setFalhaImagens(false);
+        })
+        .on("load", () => {
+          if (ativo) setFalhaImagens(!carregouImagem);
+        })
+        .addTo(mapa);
       const instancia = mapa;
-      observador = new ResizeObserver(() => instancia.invalidateSize({ pan: false }));
-      observador.observe(container);
-      setMapaWeb({ mapa, leaflet });
+      if (typeof ResizeObserver !== "undefined") {
+        observador = new ResizeObserver(() => instancia.invalidateSize({ pan: false }));
+        observador.observe(container);
+      }
+      setMapaWeb({ mapa, camada, leaflet });
     }).catch(() => {
       if (ativo) setErro(true);
     });
@@ -53,7 +67,9 @@ export function MapaView({ coordenadas, centroAlternativo, ponto, rotuloPonto, a
 
   const centro = coordenadas ?? centroAlternativo;
   useEffect(() => {
-    if (mapaWeb && centro) mapaWeb.mapa.setView([centro.latitude, centro.longitude], ZOOM_LOCAL);
+    if (mapaWeb) {
+      mapaWeb.mapa.setView(centro ? [centro.latitude, centro.longitude] : BRASIL, centro ? ZOOM_LOCAL : 4);
+    }
   }, [mapaWeb, centro]);
 
   useEffect(() => {
@@ -125,6 +141,27 @@ export function MapaView({ coordenadas, centroAlternativo, ponto, rotuloPonto, a
         style={{ position: "absolute", inset: 0, isolation: "isolate" }}
       />
       {erro && <Text accessibilityRole="alert">Não foi possível carregar o mapa.</Text>}
+      {falhaImagens && !erro && (
+        <View style={styles.centro} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            style={styles.aviso}
+            onPress={() => {
+              setFalhaImagens(false);
+              mapaWeb?.camada.redraw();
+            }}
+          >
+            <Text accessibilityRole="alert">As imagens do mapa não carregaram.</Text>
+            <Text style={styles.acao}>Tentar carregar o mapa</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  centro: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, justifyContent: "center", alignItems: "center" },
+  aviso: { backgroundColor: "#fff", borderRadius: 12, padding: 14, gap: 4, margin: 12 },
+  acao: { color: "#0c6b38", fontWeight: "700" },
+});

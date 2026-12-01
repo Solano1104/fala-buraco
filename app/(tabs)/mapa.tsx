@@ -8,7 +8,7 @@ import { cores } from "@/styles";
 import { Feather } from "@react-native-vector-icons/feather";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Mapa() {
@@ -67,18 +67,12 @@ export default function Mapa() {
       <Link href="/lista-de-reportes" style={[styles.avisoLink, styles.linkLista]}>Ver lista de reportes</Link>
 
       <View style={styles.mapaBox}>
-        {status === "carregando" ? (
-          <ActivityIndicator size="large" color={cores.verde} />
-        ) : (
-          // `key` recria o mapa quando a posição chega, para ele abrir centralizado
-          <MapaView
-            key={coordenadas ? "com-gps" : "sem-gps"}
-            coordenadas={coordenadas}
-            ocorrencias={visiveis}
-            aoAbrirOcorrencia={(id) => router.push({ pathname: "/detalhe", params: { id } })}
-            style={styles.mapa}
-          />
-        )}
+        <MapaView
+          coordenadas={coordenadas}
+          ocorrencias={visiveis}
+          aoAbrirOcorrencia={(id) => router.push({ pathname: "/detalhe", params: { id } })}
+          style={styles.mapa}
+        />
 
         {ocorrencias.length > 0 && visiveis.length === 0 && (
           <View style={[styles.vazio, Platform.OS === "web" && styles.vazioWeb]}>

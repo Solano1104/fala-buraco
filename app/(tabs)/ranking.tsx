@@ -1,48 +1,62 @@
-import { useAuth } from "@/hooks/use-auth";
-import { useListaEmTempoReal } from "@/hooks/use-lista-em-tempo-real";
-import { acompanharRanking, LIMITE_RANKING } from "@/services/ocorrencias";
+import { STATUS } from "@/constants/status";
+import { useOcorrencias } from "@/hooks/use-ocorrencias";
 import { cores } from "@/styles";
-import { abas } from "@/styles/abas-reportes";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Link } from "expo-router";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-function codigoParticipante(id: string) {
-  let hash = 0;
-  for (const letra of id) hash = (Math.imul(31, hash) + letra.charCodeAt(0)) | 0;
-  return (hash >>> 0).toString(36).toUpperCase();
-}
+const formatoData = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
-export default function Ranking() {
-  const { user } = useAuth();
-  const { lista, erro, atualizar } = useListaEmTempoReal(acompanharRanking);
+export default function ListaDeReportes() {
+  const { ocorrencias, carregando, erro, atualizar } = useOcorrencias();
 
   return (
-    <SafeAreaView style={abas.tela} edges={["top"]}>
-      <ScrollView contentContainerStyle={abas.conteudo}>
-        <Text accessibilityRole="header" style={abas.titulo}>Ranking</Text>
-        <Text style={abas.texto}>Participação nos últimos {LIMITE_RANKING} reportes.</Text>
-        {erro && (
-          <Pressable accessibilityRole="button" onPress={atualizar}>
-            <Text accessibilityRole="alert" style={abas.erro}>Falha ao carregar o ranking. Toque para tentar novamente.</Text>
-          </Pressable>
+    <SafeAreaView style={estilos.tela} edges={["left", "right", "bottom"]}>
+      <View style={estilos.cabecalho}>
+        <Link href="/painel" style={estilos.acao}>Ver análises</Link>
+        <Pressable accessibilityRole="button" disabled={carregando} onPress={atualizar}>
+          <Text style={estilos.acao}>{carregando ? "Carregando…" : "Atualizar"}</Text>
+        </Pressable>
+      </View>
+      {!!erro && <Text accessibilityRole="alert" style={estilos.mensagem}>{erro}</Text>}
+      <FlatList
+        contentContainerStyle={estilos.lista}
+        data={ocorrencias.reverse()}
+        keyExtractor={(item) => item.id}
+        // O gesto usa a mesma consulta que roda ao voltar para a tela.
+        onRefresh={atualizar}
+        refreshing={carregando}
+        ListEmptyComponent={!carregando && !erro ? <Text style={estilos.mensagem}>Nenhum reporte ainda.</Text> : undefined}
+        renderItem={({ item }) => (
+          <Link href={{ pathname: "/detalhe", params: { id: item.id } }} asChild>
+            <Pressable accessibilityRole="link" style={estilos.cartao}>
+              <View style={[estilos.ponto, { backgroundColor: STATUS[item.status].cor }]} />
+              <View style={estilos.textos}>
+                <Text style={estilos.titulo}>{item.titulo}</Text>
+                {!!item.descricao && <Text style={estilos.detalhe}>{item.descricao}</Text>}
+                {!!item.endereco && <Text style={estilos.detalhe}>{item.endereco}</Text>}
+                <Text style={estilos.detalhe}>{STATUS[item.status].rotulo}</Text>
+                {item.criadoEm && <Text style={estilos.detalhe}>{formatoData.format(item.criadoEm)}</Text>}
+                <Text style={estilos.conversa}>Ver detalhes e conversa</Text>
+              </View>
+            </Pressable>
+          </Link>
         )}
-        {!lista && !erro && <ActivityIndicator color={cores.verde} />}
-        {lista?.length === 0 && <Text style={abas.texto}>O ranking aparece assim que houver reportes com participantes.</Text>}
-        {lista?.map(({ id, total }, indice) => (
-          <View key={id} style={[abas.cartao, styles.linha, id === user?.uid && styles.proprio]}>
-            <Text style={styles.posicao}>{indice + 1}º</Text>
-            <Text style={[abas.nome, styles.nome]}>{id === user?.uid ? "Você" : `Participante ${codigoParticipante(id)}`}</Text>
-            <Text style={abas.texto}>{total} {total === 1 ? "reporte" : "reportes"}</Text>
-          </View>
-        ))}
-      </ScrollView>
+      />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  linha: { flexDirection: "row", alignItems: "center", gap: 12 },
-  proprio: { backgroundColor: "#e2f2e8" },
-  posicao: { fontWeight: "800", fontSize: 19, color: cores.verdeEscuro },
-  nome: { flex: 1 },
+const estilos = StyleSheet.create({
+  tela: { flex: 1, backgroundColor: cores.bgBrancoGelo },
+  cabecalho: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 12 },
+  acao: { color: cores.verdeEscuro, fontWeight: "700", padding: 10 },
+  lista: { padding: 16, gap: 10 },
+  mensagem: { color: cores.cinzaEscuro, textAlign: "center", padding: 16 },
+  cartao: { flexDirection: "row", gap: 12, padding: 16, borderRadius: 12, backgroundColor: cores.branco },
+  ponto: { width: 10, height: 10, borderRadius: 5, marginTop: 6 },
+  textos: { flex: 1, gap: 4 },
+  titulo: { fontSize: 16, fontWeight: "700", color: cores.preto },
+  detalhe: { fontSize: 14, color: cores.cinzaEscuro },
+  conversa: { marginTop: 4, color: cores.verdeEscuro, fontWeight: "700" },
 });
