@@ -6,6 +6,7 @@ import { buscarEndereco, LIMITE_ENDERECO } from "@/services/enderecos";
 import { criarReporte, LIMITE_DESCRICAO_REPORTE, LIMITE_TITULO_REPORTE, type TipoReporte } from "@/services/reportes";
 import { cores } from "@/styles";
 import { Redirect, useRouter } from "expo-router";
+import type { User } from "firebase/auth";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,8 +21,58 @@ const tipos: { valor: TipoReporte; rotulo: string }[] = [
 const SINOP: Coordenadas = { latitude: -11.8604, longitude: -55.5091 };
 
 export default function NovoReporte() {
-  const roteador = useRouter();
   const { user: usuario, isReady } = useAuth();
+  if (!isReady) return <ActivityIndicator color={cores.verde} />;
+  if (!usuario) return <Redirect href="/" />;
+
+  return <AcessoNovoReporte key={usuario.uid} usuario={usuario} />;
+}
+
+const confirmarParaReportar = { pathname: "/verificar-email", params: { destino: "novo-reporte" } } as const;
+
+function AcessoNovoReporte({ usuario }: { usuario: User }) {
+  const [estado, setEstado] = useState<"verificando" | "liberado" | "pendente" | "erro">(
+    "verificando",
+  );
+
+  useEffect(() => {
+    if (estado !== "verificando") return;
+
+    let ativo = true;
+    void (async () => {
+      try {
+        if (!usuario.emailVerified) await usuario.reload();
+        if (!ativo) return;
+        if (usuario.emailVerified) {
+          const token = await usuario.getIdTokenResult();
+          if (token.claims.email_verified !== true) await usuario.getIdToken(true);
+        }
+        if (ativo) setEstado(usuario.emailVerified ? "liberado" : "pendente");
+      } catch {
+        if (ativo) setEstado("erro");
+      }
+    })();
+    return () => { ativo = false; };
+  }, [estado, usuario]);
+
+  if (estado === "verificando") return <ActivityIndicator accessibilityLabel="Verificando a conta" color={cores.verde} />;
+  if (estado === "pendente") return <Redirect href={confirmarParaReportar} />;
+  if (estado === "erro") {
+    return (
+      <View style={estilos.conteudo}>
+        <Text accessibilityRole="alert" style={estilos.erro}>Não foi possível verificar sua conta. Confira sua conexão.</Text>
+        <Pressable accessibilityRole="button" onPress={() => setEstado("verificando")} style={estilos.botao}>
+          <Text style={estilos.textoBotao}>Tentar novamente</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return <FormularioNovoReporte usuario={usuario} />;
+}
+
+function FormularioNovoReporte({ usuario }: { usuario: User }) {
+  const roteador = useRouter();
   const { coordenadas, status, atualizar } = useCidade();
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
@@ -70,12 +121,8 @@ export default function NovoReporte() {
       setErro("Informe um título para o reporte.");
       return;
     }
-    if (!usuario) {
-      setErro("Entre com sua conta para enviar um reporte.");
-      return;
-    }
     if (!usuario.emailVerified) {
-      roteador.replace("/verificar-email");
+      roteador.replace(confirmarParaReportar);
       return;
     }
     if (!ponto) {
@@ -97,14 +144,6 @@ export default function NovoReporte() {
       setEnviando(false);
       envioEmAndamento.current = false;
     }
-  }
-
-  if (!isReady) {
-    return <ActivityIndicator color={cores.verde} />;
-  }
-
-  if (!usuario?.emailVerified) {
-    return <Redirect href={usuario ? "/verificar-email" : "/"} />;
   }
 
   return (

@@ -14,9 +14,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
  */
 export default function VerificarEmail() {
   const { user, isReady } = useAuth();
-  const { emailPendente, perfilPendente } = useLocalSearchParams<{
+  const { emailPendente, perfilPendente, destino } = useLocalSearchParams<{
     emailPendente?: string;
     perfilPendente?: string;
+    destino?: string;
   }>();
   const handleSair = useSair();
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -45,7 +46,7 @@ export default function VerificarEmail() {
 
       // As regras do Firestore usam a confirmação presente no token.
       await conta.getIdToken(true);
-      router.replace("/mapa");
+      router.replace(destino === "novo-reporte" ? "/novo-reporte" : "/mapa");
     } catch (e) {
       setMensagem(traduzErroFirebase(e));
     } finally {

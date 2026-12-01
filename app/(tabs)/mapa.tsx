@@ -93,7 +93,7 @@ export default function Mapa() {
 
         {/* Botão "+" (novo reporte). Sobe um pouco quando o aviso de localização está na tela */}
         <Pressable
-          onPress={() => router.push(user ? (user.emailVerified ? "/novo-reporte" : "/verificar-email") : "/")}
+          onPress={() => router.push("/novo-reporte")}
           accessibilityLabel="Novo reporte"
           style={({ pressed }) => [
             styles.botaoNovo,
