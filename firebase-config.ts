@@ -3,6 +3,7 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 // @ts-ignore - tipos do firebase/auth não expõem getReactNativePersistence p/ RN, mas existe em runtime no build nativo (iOS/Android)
 import { connectAuthEmulator, getAuth, getReactNativePersistence, initializeAuth } from "firebase/auth";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
+import { connectStorageEmulator, getStorage } from "firebase/storage";
 import { Platform } from "react-native";
 
 const firebaseConfig = {
@@ -17,7 +18,7 @@ const usarEmuladores = __DEV__ && Platform.OS === "web" &&
   process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS === "true";
 const appExistente = getApps().length > 0;
 const app = appExistente ? getApp() : initializeApp(usarEmuladores
-  ? { apiKey: "demo-key", projectId: "demo-fala-cidade" }
+  ? { apiKey: "demo-key", projectId: "demo-fala-cidade", storageBucket: "demo-fala-cidade.appspot.com" }
   : firebaseConfig);
 
 // Na web o bundle do firebase/auth não traz getReactNativePersistence (é só
@@ -31,8 +32,10 @@ export const auth =
       });
 
 export const bancoDeDados = getFirestore(app);
+export const armazenamento = getStorage(app);
 
 if (usarEmuladores && !appExistente) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099");
   connectFirestoreEmulator(bancoDeDados, "127.0.0.1", 8088);
+  connectStorageEmulator(armazenamento, "127.0.0.1", 9199);
 }

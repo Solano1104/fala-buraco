@@ -12,7 +12,7 @@ O projeto é desenvolvido com o envolvimento da turma de **Análise e Desenvolvi
 - Navegação sem login, para consultar o mapa e a tela inicial
 - Mapa com os problemas reportados
 - Criação de reportes com ponto no mapa e endereço editável
-- Perfil com foto, nome editável e informações da conta
+- Perfil com foto da galeria, nome editável e informações da conta
 - Conversa em tempo real no detalhe de cada reporte
 - Painel com a contagem de reportes por status
 - Acompanhamento do status dos reportes (em desenvolvimento)
@@ -79,7 +79,7 @@ Com o servidor rodando, escaneie o QR Code com o **Expo Go** para abrir no celul
 Em um terminal, inicialize os emuladores de Authentication e Firestore com um projeto de demonstração.
 
 ```bash
-npx firebase-tools emulators:start --only auth,firestore --project demo-fala-cidade
+npx firebase-tools emulators:start --only auth,firestore,storage --project demo-fala-cidade
 ```
 
 Em outro terminal PowerShell, inicie a versão web conectada aos emuladores.
@@ -93,13 +93,20 @@ O link de confirmação do cadastro de teste aparece no terminal dos emuladores.
 
 O formulário consulta o endereço quando o usuário marca um ponto. Em instalações com mais tráfego, configure `EXPO_PUBLIC_GEOCODIFICADOR_REVERSO` com um endpoint compatível com Nominatim JSON v2 e limite as consultas no servidor. Confira também se as regras do Firestore hospedado aceitam o campo opcional `endereco`.
 
+Para usar fotos de perfil em produção, habilite o Cloud Storage no projeto Firebase, configure `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET` e mescle [storage.rules](storage.rules) com as regras do bucket antes de publicar.
+
 ## Scripts úteis
 
 | Comando | Descrição |
 | --- | --- |
 | `npm start` | Inicia o Expo |
+| `npm run build` | Exporta o site estático para `dist/` |
 | `npm run lint` | Roda o ESLint |
 | `npx tsc --noEmit` | Verifica os tipos do TypeScript |
+
+## Publicação na Vercel
+
+O arquivo `vercel.json` configura `npm run build` e publica a pasta `dist/`. Cadastre no ambiente da Vercel as variáveis públicas do Firebase usadas pelo projeto antes de gerar o site.
 
 ## Estrutura do projeto
 

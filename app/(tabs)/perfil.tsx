@@ -1,8 +1,10 @@
 import { traduzErroFirebase } from "@/constants/erros-firebase";
 import { useAuth, useSair } from "@/hooks/use-auth";
+import { ErroFotoPerfil, salvarFotoDoPerfil } from "@/services/foto-perfil";
 import { cores } from "@/styles";
 import { Feather } from "@react-native-vector-icons/feather";
 import { Image } from "expo-image";
+import { launchImageLibraryAsync } from "expo-image-picker";
 import { Link } from "expo-router";
 import { updateProfile, type User } from "firebase/auth";
 import { useRef, useState } from "react";
@@ -38,8 +40,11 @@ function DadosDoPerfil({ usuario }: { usuario: User }) {
   const [editando, setEditando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  const [foto, setFoto] = useState(usuario.photoURL);
+  const [trocandoFoto, setTrocandoFoto] = useState(false);
   const [falhaFoto, setFalhaFoto] = useState(false);
   const operacao = useRef(false);
+  const acaoFoto = trocandoFoto ? "Processando foto…" : foto ? "Trocar foto" : "Adicionar foto";
   const iniciais = nome.trim().split(/\s+/).slice(0, 2).map((parte) => parte[0]).join("").toUpperCase();
   const dataCriacao = usuario.metadata.creationTime ? new Date(usuario.metadata.creationTime) : null;
 
@@ -71,12 +76,30 @@ function DadosDoPerfil({ usuario }: { usuario: User }) {
     });
   }
 
+  function escolherFoto() {
+    void executar(async () => {
+      setTrocandoFoto(true);
+      try {
+        const resultado = await launchImageLibraryAsync({ mediaTypes: ["images"] });
+        if (resultado.canceled) return;
+        setFoto(await salvarFotoDoPerfil(usuario, resultado.assets[0]));
+        setFalhaFoto(false);
+      } catch (falha) {
+        setErro(falha instanceof ErroFotoPerfil
+          ? falha.message
+          : "Não foi possível salvar a foto. Tente novamente ou escolha outra imagem.");
+      } finally {
+        setTrocandoFoto(false);
+      }
+    });
+  }
+
   return (
     <>
       <View style={styles.identidade}>
         <View style={styles.avatar}>
-          {usuario.photoURL && !falhaFoto ? (
-            <Image source={usuario.photoURL} contentFit="cover" style={styles.foto} onError={() => setFalhaFoto(true)} />
+          {foto && !falhaFoto ? (
+            <Image source={foto} accessibilityLabel="Foto de perfil" contentFit="cover" style={styles.foto} onError={() => setFalhaFoto(true)} />
           ) : iniciais ? (
             <Text style={styles.iniciais}>{iniciais}</Text>
           ) : (
@@ -86,6 +109,17 @@ function DadosDoPerfil({ usuario }: { usuario: User }) {
         <View style={styles.identidadeTexto}>
           <Text style={styles.nome}>{nome || "Sua conta"}</Text>
           <Text style={styles.identidadeDetalhe}>{usuario.email ?? "E-mail indisponível"}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={acaoFoto}
+            accessibilityState={{ busy: trocandoFoto, disabled: ocupado }}
+            disabled={ocupado}
+            onPress={escolherFoto}
+            style={styles.botaoFoto}
+          >
+            <Feather name="image" size={15} color={cores.branco} />
+            <Text style={styles.botaoTexto}>{acaoFoto}</Text>
+          </Pressable>
         </View>
       </View>
       <View style={styles.cartao}>
@@ -162,6 +196,7 @@ const styles = StyleSheet.create({
   iniciais: { color: cores.verdeEscuro, fontSize: 24, fontWeight: "800" },
   nome: { color: cores.branco, fontWeight: "800", fontSize: 23 },
   identidadeDetalhe: { color: "#d2e9db", fontSize: 14 },
+  botaoFoto: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, paddingVertical: 8 },
   cartao: { backgroundColor: cores.branco, borderRadius: 20, padding: 20, gap: 16 },
   secao: { color: cores.preto, fontSize: 18, fontWeight: "800" },
   campo: { gap: 6, borderTopWidth: 1, borderTopColor: "#e7ece9", paddingTop: 14 },

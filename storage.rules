@@ -1,0 +1,18 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /fotos-perfil/{usuarioId}/{arquivo} {
+      function dono() {
+        return request.auth != null && request.auth.uid == usuarioId;
+      }
+
+      allow get, delete: if dono();
+      allow create: if dono()
+        && arquivo.matches('[0-9a-f-]+[.]jpg')
+        && request.resource.size > 0
+        && request.resource.size <= 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+    }
+  }
+}
