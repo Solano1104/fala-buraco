@@ -1,5 +1,6 @@
 import { MapaView } from "@/components/mapa-view";
 import { STATUS } from "@/constants/status";
+import { auth } from "@/firebase-config";
 import { useAuth } from "@/hooks/use-auth";
 import { acompanharConversa, enviarMensagem, LIMITE_MENSAGEM, type MensagemReporte } from "@/services/conversa-reporte";
 import { buscarOcorrencia } from "@/services/ocorrencias";
@@ -104,14 +105,32 @@ function DetalheReporte({ id }: { id: string }) {
 function Conversa({ reporteId, usuarioId }: { reporteId: string; usuarioId: string }) {
   const [mensagens, setMensagens] = useState<MensagemReporte[] | null>(null);
   const [texto, setTexto] = useState("");
-  const [erroLeitura, setErroLeitura] = useState(false);
+  const [erroLeitura, setErroLeitura] = useState("");
   const [erroEnvio, setErroEnvio] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [tentativa, setTentativa] = useState(0);
   const envio = useRef(false);
   const lista = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  useEffect(() => acompanharConversa(reporteId, setMensagens, () => setErroLeitura(true)), [reporteId, tentativa]);
+  useEffect(() => {
+    let ativo = true;
+    let cancelar: (() => void) | undefined;
+    const falhar = (erro: unknown) => {
+      if (!ativo) return;
+      setErroLeitura((erro as { code?: string })?.code === "permission-denied"
+        ? "O Firebase recusou o acesso à conversa."
+        : "Não foi possível carregar a conversa.");
+    };
+
+    void (async () => {
+      const conta = auth.currentUser;
+      if (!conta || conta.uid !== usuarioId) return;
+      const token = await conta.getIdTokenResult();
+      if (token.claims.email_verified !== true) await conta.getIdToken(true);
+      if (ativo) cancelar = acompanharConversa(reporteId, setMensagens, falhar);
+    })().catch(falhar);
+    return () => { ativo = false; cancelar?.(); };
+  }, [reporteId, tentativa, usuarioId]);
 
   async function enviar() {
     if (!texto.trim() || envio.current) return;
@@ -129,13 +148,13 @@ function Conversa({ reporteId, usuarioId }: { reporteId: string; usuarioId: stri
     }
   }
 
-  const envioBloqueado = !texto.trim() || enviando || erroLeitura || !mensagens;
+  const envioBloqueado = !texto.trim() || enviando || !!erroLeitura || !mensagens;
   return (
     <KeyboardAvoidingView style={styles.conversa} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Text style={styles.subtitulo}>Conversa sobre o reporte</Text>
-      {erroLeitura && (
-        <Pressable onPress={() => { setErroLeitura(false); setTentativa((atual) => atual + 1); }}>
-          <Text accessibilityRole="alert" style={styles.erro}>Conversa indisponível. Toque para tentar novamente.</Text>
+      {!!erroLeitura && (
+        <Pressable onPress={() => { setErroLeitura(""); setTentativa((atual) => atual + 1); }}>
+          <Text accessibilityRole="alert" style={styles.erro}>{erroLeitura} Toque para tentar novamente.</Text>
         </Pressable>
       )}
       <ScrollView
